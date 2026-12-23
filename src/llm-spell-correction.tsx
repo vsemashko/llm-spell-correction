@@ -50,7 +50,8 @@ async function correctWithOpenAI(
 ): Promise<string> {
   // These models reject a custom temperature with their default reasoning settings.
   const requiresDefaultTemperature = /^(?:gpt-5(?:\.6)?|o\d+)(?:-|$)/.test(model);
-  const legacyEndpoint = new URL(apiUrl).hostname !== "api.openai.com" && !requiresDefaultTemperature;
+  const isLuna = model === "gpt-6-luna";
+  const legacyEndpoint = new URL(apiUrl).hostname !== "api.openai.com" && !requiresDefaultTemperature && !isLuna;
   const response = await fetch(apiUrl, {
     method: "POST",
     headers: {
@@ -63,6 +64,7 @@ async function correctWithOpenAI(
         { role: "system", content: systemPrompt },
         { role: "user", content: inputText },
       ],
+      reasoning_effort: isLuna ? "none" : undefined,
       temperature: requiresDefaultTemperature ? undefined : temperature,
       ...(legacyEndpoint ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }),
     }),
