@@ -48,6 +48,9 @@ async function correctWithOpenAI(
   maxTokens: number,
   apiUrl: string,
 ): Promise<string> {
+  // These models reject a custom temperature with their default reasoning settings.
+  const requiresDefaultTemperature = /^(?:gpt-5(?:\.6)?|o\d+)(?:-|$)/.test(model);
+  const legacyEndpoint = new URL(apiUrl).hostname !== "api.openai.com" && !requiresDefaultTemperature;
   const response = await fetch(apiUrl, {
     method: "POST",
     headers: {
@@ -60,13 +63,21 @@ async function correctWithOpenAI(
         { role: "system", content: systemPrompt },
         { role: "user", content: inputText },
       ],
-      temperature,
-      max_tokens: maxTokens,
+      temperature: requiresDefaultTemperature ? undefined : temperature,
+      ...(legacyEndpoint ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }),
     }),
   });
   const data = (await response.json()) as OpenAIResponse;
   if (!response.ok) throw new Error(`OpenAI API error: ${data.error?.message}`);
-  return data.choices[0].message.content.trim();
+  const choice = data.choices[0];
+  if (choice?.finish_reason === "length") {
+    throw new Error("OpenAI reached the token limit. Increase Max Tokens or select less text.");
+  }
+  const corrected = choice?.message.content?.trim();
+  if (!corrected || (choice.finish_reason && choice.finish_reason !== "stop")) {
+    throw new Error("OpenAI returned no complete correction. Your selection is unchanged.");
+  }
+  return corrected;
 }
 
 async function correctWithClaude(

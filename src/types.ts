@@ -1,7 +1,8 @@
 export interface OpenAIResponse {
   choices: Array<{
+    finish_reason?: string;
     message: {
-      content: string;
+      content: string | null;
     };
   }>;
   error?: {
